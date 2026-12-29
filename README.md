@@ -4,7 +4,22 @@ This repository contains Kubernetes manifests, configuration files, and setup in
 
 ---
 
-## Architecture Overview
+## Service routing
+
+This diagram follows the selectors in the checked-in manifests. Each Service accepts traffic on port 80 and targets port 8080.
+
+```mermaid
+flowchart LR
+    web[web-service] --> frontend[synergychat-web]
+    api[api-service] --> backend[synergychat-api]
+    crawler[crawler-service] --> frontend
+    apiConfig[API ConfigMap] -.-> backend
+    crawlerConfig[Crawler ConfigMap] -.-> worker[synergychat-crawler]
+```
+
+**Selector mismatch.** [crawler-service.yaml](./crawler-service.yaml) currently selects `app: synergychat-web`. The [crawler deployment](./crawler-deployment.yaml) labels its pods `app: synergychat-crawler`. Both the web and crawler services therefore point at the web pods. To check this after deployment, compare `kubectl get svc -o wide` with `kubectl get pods --show-labels`.
+
+## Components
 
 The **SynergyChat** application consists of multiple microservices running on a local Kubernetes cluster (Minikube):
 
@@ -19,15 +34,15 @@ The **SynergyChat** application consists of multiple microservices running on a 
 
 | Component | Manifest | Kind | Description |
 |---|---|---|---|
-| **API Config** | [`api-configmap.yaml`](file:///home/kanishk/Desktop/k8s-course/api-configmap.yaml) | `ConfigMap` | Sets `API_PORT: "8080"` |
-| **API Deployment** | [`api-deployment.yaml`](file:///home/kanishk/Desktop/k8s-course/api-deployment.yaml) | `Deployment` | Runs `bootdotdev/synergychat-api:latest` (1 replica) |
-| **API Service** | [`api-service.yaml`](file:///home/kanishk/Desktop/k8s-course/api-service.yaml) | `Service` | Exposes API internally (`ClusterIP`) on port `80` &rarr; `8080` |
-| **Crawler Config** | [`crawler-configmap.yaml`](file:///home/kanishk/Desktop/k8s-course/crawler-configmap.yaml) | `ConfigMap` | Sets crawler port and sentiment keywords |
-| **Crawler Deployment** | [`crawler-deployment.yaml`](file:///home/kanishk/Desktop/k8s-course/crawler-deployment.yaml) | `Deployment` | Runs `bootdotdev/synergychat-crawler:latest` with `envFrom` |
-| **Crawler Service** | [`crawler-service.yaml`](file:///home/kanishk/Desktop/k8s-course/crawler-service.yaml) | `Service` | Internal service routing traffic to crawler/web pods |
-| **Web Deployment** | [`web-deployment.yaml`](file:///home/kanishk/Desktop/k8s-course/web-deployment.yaml) | `Deployment` | Runs `bootdotdev/synergychat-web:latest` (1 replica) |
-| **Web Service** | [`web-service.yaml`](file:///home/kanishk/Desktop/k8s-course/web-service.yaml) | `Service` | Exposes frontend on port `80` &rarr; `8080` |
-| **Simple Pod** | [`simple-pod.yaml`](file:///home/kanishk/Desktop/k8s-course/simple-pod.yaml) | `Pod` | Single Nginx container pod (`nginx:1.14.2`) |
+| **API Config** | [`api-configmap.yaml`](./api-configmap.yaml) | `ConfigMap` | Sets `API_PORT: "8080"` |
+| **API Deployment** | [`api-deployment.yaml`](./api-deployment.yaml) | `Deployment` | Runs `bootdotdev/synergychat-api:latest` (1 replica) |
+| **API Service** | [`api-service.yaml`](./api-service.yaml) | `Service` | Exposes API internally (`ClusterIP`) on port `80` &rarr; `8080` |
+| **Crawler Config** | [`crawler-configmap.yaml`](./crawler-configmap.yaml) | `ConfigMap` | Sets crawler port and sentiment keywords |
+| **Crawler Deployment** | [`crawler-deployment.yaml`](./crawler-deployment.yaml) | `Deployment` | Runs `bootdotdev/synergychat-crawler:latest` with `envFrom` |
+| **Crawler Service** | [`crawler-service.yaml`](./crawler-service.yaml) | `Service` | Currently selects the web pods (see [service routing](#service-routing)) |
+| **Web Deployment** | [`web-deployment.yaml`](./web-deployment.yaml) | `Deployment` | Runs `bootdotdev/synergychat-web:latest` (1 replica) |
+| **Web Service** | [`web-service.yaml`](./web-service.yaml) | `Service` | Exposes frontend on port `80` &rarr; `8080` |
+| **Simple Pod** | [`simple-pod.yaml`](./simple-pod.yaml) | `Pod` | Single Nginx container pod (`nginx:1.14.2`) |
 
 ---
 
@@ -114,10 +129,10 @@ kubectl get svc
 
 ### 5. Accessing Services Locally
 
-To access the web or API service in your browser during local development:
+To access the web service locally, choose one of these options.
 
 ```bash
-# Forward port from service to localhost:
+# Forward port from service to localhost
 kubectl port-forward svc/web-service 8080:80
 
 # Or let Minikube launch/tunnel the service:
@@ -182,9 +197,9 @@ sudo pacman -S k9s helm
 |---|---|
 | `permission denied` on `/var/run/docker.sock` | Run `sudo usermod -aG docker $USER`, log out, and log back in. |
 | `minikube start` fails | Ensure Docker daemon is active: `systemctl status docker`. |
-| Dirty or conflicting cluster state | Run `minikube stop && minikube delete`, then start fresh. |
-| Configuration changes not reflected | Run `minikube delete` and start again with updated flags. |
-| Leftover Kind / other clusters conflicting | Remove dangling Kind clusters: `kind delete cluster --name learn`. |
+| Dirty or conflicting cluster state | Check the active context and inspect `minikube status` and `minikube logs`. |
+| Configuration changes not reflected | Reapply the changed YAML and restart the affected deployment if it reads a ConfigMap through environment variables. |
+| Leftover Kind / other clusters conflicting | List contexts with `kubectl config get-contexts` and select the intended cluster. |
 | Wrong `kubectl` context active | Switch back to Minikube: `kubectl config use-context minikube`. |
 
 > **Warning**: Avoid running `minikube` with `sudo`. Always manage permissions via the `docker` user group.
